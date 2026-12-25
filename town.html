@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>小镇地图</title>
+<style>
+@font-face{font-family:"tea hand";src:url(assets/hand.woff2) format("woff2");font-display:swap}
+:root{--ink:#70483a;--deep:#5d3a2f;--red:#9b3340;--paper:#fdf6e6;--rose:#c08a86;--green:#8fa58d;
+  --hand:"tea hand","Kaiti SC","STKaiti","KaiTi",serif;--u:min(calc(100vw/1440),calc(100vh/900))}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%;overflow:hidden}
+body{font-family:var(--hand);color:var(--ink);background:var(--green);-webkit-tap-highlight-color:transparent}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+img{display:block;max-width:none}
+:focus{outline:none}
+:focus-visible{outline:2px solid #fffaf0;outline-offset:3px;box-shadow:0 0 0 3px var(--ink);border-radius:18px}
+
+
+.tag{position:absolute;left:var(--tx);top:var(--ty);transform:translate(-50%,-50%) rotate(calc(var(--tr,-3deg) - var(--r,0deg)));white-space:nowrap;font-size:max(12px,calc(var(--u)*18.5));letter-spacing:.1em;line-height:1.4;color:var(--red);background:var(--paper);padding:.34em .9em .4em;border:1.4px solid var(--ink);border-radius:5px 8px 4px 7px/7px 4px 8px 5px;box-shadow:inset 0 0 0 3px var(--paper),inset 0 0 0 4px rgba(192,138,134,.75),2px 4px 3px rgba(42,62,50,.28)}
+.sound{position:fixed;right:max(16px,env(safe-area-inset-right));bottom:max(16px,env(safe-area-inset-bottom));z-index:30;width:46px;height:46px;border-radius:48% 52% 50% 50%/52% 49% 51% 48%;display:grid;place-items:center;background:var(--paper);border:1.5px solid var(--ink);box-shadow:2px 3px 3px rgba(42,62,50,.3)}
+.lang{position:fixed;right:calc(max(16px,env(safe-area-inset-right)) + 58px);bottom:max(16px,env(safe-area-inset-bottom));z-index:30;min-width:46px;height:46px;border-radius:52% 48% 50% 50%/49% 52% 48% 51%;background:var(--paper);border:1.5px solid var(--ink);box-shadow:2px 3px 3px rgba(42,62,50,.3);font-size:17px;color:var(--red);letter-spacing:.03em}
+.sound svg{width:21px;height:21px;fill:none;stroke:var(--ink);stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.sound .off{display:none}.sound[aria-pressed=false] .on{display:none}.sound[aria-pressed=false] .off{display:inline}
+
+body{background:#dfe3bd}#view{position:fixed;inset:0;overflow:hidden;touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none;scrollbar-width:none;z-index:1;visibility:hidden}#view::-webkit-scrollbar{display:none}.map #view{visibility:visible}
+#wrap{position:relative;height:100%;overflow:hidden;overflow:clip}#world{position:absolute;left:0;top:0;width:1440px;height:900px;transform-origin:0 0}
+#world>*{position:absolute}#world>img{pointer-events:none}.full{left:0;top:0;width:1440px;height:900px}
+#shop{left:269px;top:262.9px;width:322px;height:329px;transform:rotate(-.57deg);transform-origin:50% 92%}#shop img{width:100%;height:100%;transition:transform .35s cubic-bezier(.2,.9,.3,1.3);transform-origin:50% 92%}
+@media (hover:hover){#shop:hover img{transform:translateY(-5px) scale(1.012)}}
+#view.drag,#view.drag *{cursor:grabbing!important}#world{will-change:transform}#world img{-webkit-user-drag:none}
+/* 小地图：整座小镇缩成一张卡片，框住的地方就是现在看到的 */
+#mini{position:fixed;z-index:4;left:max(20px,env(safe-area-inset-left));bottom:max(20px,env(safe-area-inset-bottom));width:clamp(118px,10.6vw,168px);padding:4px;background:var(--paper);border-radius:9px;box-shadow:0 2px 8px rgba(42,52,50,.28);opacity:0;visibility:hidden;transition:opacity .35s,visibility 0s .35s}
+.map:not(.walk):not(.fade) #mini{opacity:1;visibility:visible;transition:opacity .5s .15s,visibility 0s}
+#mini{transition:opacity .35s,visibility 0s .35s,transform .35s cubic-bezier(.2,.9,.3,1.4)}@media (hover:hover){#mini:hover{transform:scale(1.04)}}.bigon #mini{visibility:hidden!important}
+#mbox{position:relative;display:block;width:100%;overflow:hidden;border-radius:6px;cursor:pointer}#mbox::before{content:"";position:absolute;inset:-8px;z-index:5}#mbox>img{width:100%;height:100%;position:absolute;inset:0;pointer-events:none}
+#mbox .mn{opacity:0;transition:opacity 1.4s}.dusk #mbox .mn{opacity:1}
+
+
+#mtip{position:absolute;left:0;bottom:calc(100% + 8px);white-space:nowrap;font-size:15.5px;letter-spacing:.06em;color:var(--red);background:var(--paper);border-radius:9px;padding:.22em .8em .3em;box-shadow:1px 3px 5px rgba(42,52,50,.24);transition:opacity .5s;pointer-events:none}.moved #mtip{opacity:0}:lang(en) #mtip{letter-spacing:0}
+/* 点开后的大地图 */
+#big{position:fixed;inset:0;z-index:40;visibility:hidden;touch-action:none;user-select:none;-webkit-user-select:none}#big.open{visibility:visible}#bk{position:absolute;inset:0;width:100%;background:rgba(70,56,58,.46);cursor:default}.dusk #bk{background:rgba(26,24,46,.6)}
+#card{--bw:min(84vw,118vh,1080px);position:absolute;left:50%;top:50%;width:var(--bw);margin:calc(var(--bw)*-.352) 0 0 calc(var(--bw)*-.5);background:var(--paper);border-radius:16px;padding:clamp(6px,calc(var(--bw)*.009),10px);box-shadow:0 12px 36px rgba(40,28,30,.36)}
+#bbox{position:relative;display:block;width:100%;aspect-ratio:1440/900;overflow:hidden;border-radius:10px;cursor:pointer}#bbox>img{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}#bbox .mn{opacity:0;transition:opacity 1s}.dusk #bbox .mn{opacity:1}
+.place{position:absolute;z-index:3;transform:translate(-50%,-100%);display:grid;justify-items:center;padding:0;filter:drop-shadow(0 2px 2px rgba(60,34,30,.35))}.place .tag{position:static;transform:rotate(-2deg);font-size:clamp(13px,calc(var(--bw)*.019),19px);margin-bottom:3px;box-shadow:inset 0 0 0 3px var(--paper),inset 0 0 0 4px rgba(192,138,134,.75)}.place svg{width:clamp(20px,calc(var(--bw)*.03),30px);height:auto;overflow:visible}@media (hover:hover){.place{transition:transform .3s cubic-bezier(.2,.9,.3,1.4)}.place:hover{transform:translate(-50%,-104%) scale(1.06)}}
+/* 画框下面挂的小名牌：指到哪里，就写哪里 */
+#plate{position:absolute;left:50%;top:calc(100% - 4px);transform:translateX(-50%);min-width:min(60%,290px);max-width:96%;text-align:center;background:var(--paper);border-radius:11px;padding:.42em 1.5em .5em;box-shadow:0 6px 16px rgba(40,28,30,.3);font-size:clamp(14px,calc(var(--bw)*.02),20px);line-height:1.35;color:var(--red);letter-spacing:.08em;white-space:nowrap}#plate b{display:block;font-weight:400;font-size:1.2em}#plate i{display:block;font-style:normal;font-size:.82em;color:#8a5f4c;letter-spacing:.04em}:lang(en) #plate{letter-spacing:.01em}:lang(en) #plate i{letter-spacing:0}
+#plate{margin-top:12px}
+.spot{position:absolute;z-index:1;border-radius:50%;background:none}@media (hover:hover){.spot{transition:box-shadow .25s,background .25s}.spot:hover,.spot.on{background:rgba(255,250,236,.22);box-shadow:0 0 0 2px rgba(255,250,236,.85),0 0 18px 5px rgba(255,240,200,.6)}}.spot:focus-visible,.place:focus-visible{outline:2px solid #fffaf0;outline-offset:3px;box-shadow:0 0 0 3px var(--ink)}
+#you{position:absolute;z-index:4;width:clamp(30px,calc(var(--bw)*.052),52px);transform:translate(-50%,-100%);pointer-events:none;filter:drop-shadow(0 2px 2px rgba(60,34,30,.4))}#you svg{display:block;width:100%;height:auto;overflow:visible;animation:hop 1.9s cubic-bezier(.4,0,.6,1) infinite}@keyframes hop{0%,62%,100%{transform:none}31%{transform:translateY(-9%)}}
+#bx{position:absolute;right:-14px;top:-14px;width:46px;height:46px;border-radius:52% 48% 50% 50%/49% 52% 48% 51%;background:var(--paper);border:1.5px solid var(--ink);box-shadow:2px 3px 4px rgba(42,32,30,.35);display:grid;place-items:center}#bx svg{width:18px;height:18px;fill:none;stroke:var(--red);stroke-width:2.2;stroke-linecap:round}
+#stag,#lamp .tag{z-index:5}#shop:focus-visible{outline:0;box-shadow:none}#shop:focus-visible+#stag{outline:2px solid #fffaf0;outline-offset:3px;box-shadow:0 0 0 3px var(--ink);border-radius:9px}
+#stag{left:430px;top:597px;font-size:18.5px;transform:translate(-50%,-50%) rotate(-2deg);transition:opacity .25s,transform .3s cubic-bezier(.2,.9,.3,1.4)}@media (hover:hover){#shop:hover+#stag,#stag:hover{transform:translate(-50%,-50%) scale(1.06)}}
+.sw{width:calc(var(--w)*1px);animation:swim var(--d) linear infinite}.sw2{animation-delay:-7s}@keyframes swim{0%{transform:translate(0,0)}24%{transform:translate(-14px,2px)}46%{transform:translate(calc(var(--g)*-1px),0)}50%{transform:translate(calc(var(--g)*-1px),0) scaleX(-1)}74%{transform:translate(calc(var(--g)*-.5px),2px) scaleX(-1)}96%{transform:translate(0,0) scaleX(-1)}100%{transform:translate(0,0)}}
+#boat{left:996px;top:443px;width:60px;transform-origin:50% 80%;animation:sail 13s ease-in-out infinite alternate}@keyframes sail{0%{transform:translate(0,0) rotate(-2deg)}30%{transform:translate(-14px,3px) rotate(2deg)}65%{transform:translate(-34px,-1px) rotate(-1.5deg)}100%{transform:translate(-52px,3px) rotate(2deg)}}
+#lamp{left:594px;top:574px;width:38px;height:108px}#lamp img{width:36px;margin:0 auto}#lamp::after{content:"";position:absolute;inset:-6px -10px}#lamp .tag{left:50%;top:-10px;font-size:15px;padding:.3em .7em;--tr:-3deg;opacity:0;transition:opacity .2s;pointer-events:none}#lamp:focus-visible .tag{opacity:1}@media (hover:hover){#lamp:hover .tag{opacity:1}}
+.nt{opacity:0;transition:opacity 1.4s;pointer-events:none}.nt.m{mix-blend-mode:multiply}.nt.g{mix-blend-mode:screen}.dusk .nt{opacity:1}
+#halo{left:523px;top:510px;width:180px;height:180px;pointer-events:none;mix-blend-mode:screen;opacity:0;transition:opacity .8s}#halo::before{content:"";position:absolute;inset:0;border-radius:50%;background:radial-gradient(closest-side,rgba(255,210,122,.85),rgba(255,184,92,.3) 36%,rgba(255,170,90,0));animation:halo 2.8s ease-in-out infinite alternate}.dusk #halo{opacity:1}@keyframes halo{0%{opacity:.8;transform:scale(.96)}45%{opacity:1;transform:scale(1.03)}100%{opacity:.92}}
+
+.walk #stag,.walk #lamp{opacity:0;transition:opacity .25s}.walk #world{pointer-events:none}
+#cover:focus-visible{outline:0;box-shadow:none}#cover:focus-visible i{text-decoration:underline;text-underline-offset:6px}
+#cover{position:fixed;inset:0;z-index:3;width:100%;overflow:hidden;background:#fbf4e7;display:block}#cw{position:absolute;left:0;top:0;width:1440px;height:900px;transform-origin:0 0}#cw img{position:absolute;left:-520px;top:-460px;width:2480px;height:1820px}
+#cw #chero{left:634px;top:389.8px;width:184px;height:188px}.map:not(.fade) #cover{visibility:hidden}
+#cw b,#cw i{position:absolute;left:722px;transform:translate(-50%,-50%);white-space:nowrap;font-weight:400;font-style:normal;}#cw b{top:282px;font-size:50px;letter-spacing:.24em;margin-left:.12em;color:#a2323f;-webkit-text-stroke:.7px #a2323f}#cw i{top:634px;font-size:19px;letter-spacing:.2em;margin-left:.1em;color:#93695b;animation:breath 3.2s ease-in-out infinite}@keyframes breath{50%{opacity:.5}}
+#cw svg{position:absolute;left:688px;top:326px;width:68px;height:14px}
+@media (hover:hover){#cover:hover i{color:#a2323f;animation:none}}
+:lang(en) #cw b{letter-spacing:.03em;margin-left:0}:lang(en) #cw i{letter-spacing:.06em;margin-left:0}
+.away *,.away *::before{animation-play-state:paused!important}
+@media (max-aspect-ratio:1/1){.sound{bottom:auto;top:max(12px,env(safe-area-inset-top));right:12px;width:44px;height:44px}.lang{bottom:auto;top:max(12px,env(safe-area-inset-top));right:64px;min-width:44px;height:44px;font-size:16px}#cw i{font-size:30px;top:660px}#cw b{font-size:62px;top:262px}#cw svg{top:320px}}
+@media (max-height:520px) and (min-aspect-ratio:1/1){.lang{right:max(16px,env(safe-area-inset-right));bottom:calc(max(16px,env(safe-area-inset-bottom)) + 56px)}#stag{font-size:24px;top:606px}#cw i{font-size:32px;top:660px}}
+@media (max-aspect-ratio:1/1){#card{--bw:94vw}#bx{right:4px;top:-54px}#mini{width:98px;padding:3px;left:10px;bottom:max(10px,env(safe-area-inset-bottom))}#mtip{font-size:14px}}
+@media (max-height:520px) and (min-aspect-ratio:1/1){#card{--bw:min(80vw,106vh)}#mini{width:112px;padding:3px;left:max(10px,env(safe-area-inset-left));bottom:10px}}
+@media (prefers-reduced-motion:reduce){*,*::before{animation:none!important;transition:none!important}}
+
+</style></head><body>
+<button id="cover"><span id="cw"><img src="town/cover.webp" alt=""><img id="chero" alt=""><b id="hi"></b><svg viewBox="0 0 68 14"><path d="M1 9C12 2 22 3 34 9S56 2 67 8" fill="none" stroke="#c9a062" stroke-width="1.5" stroke-linecap="round"/></svg><i id="tap"></i></span></button>
+<main id="view"><div id="wrap"><div id="world">
+ <img class="full" src="town/bg.webp" alt="">
+ <img class="sw" style="left:762px;top:428px;--w:50;--g:34;--d:26s" src="town/swan.webp" alt=""><img class="sw sw2" style="left:826px;top:464px;--w:39;--g:26;--d:21s" src="town/swan.webp" alt=""><img class="sw" style="left:1040px;top:368px;--w:35;--g:40;--d:30s" src="town/swan.webp" alt="">
+ <img id="boat" src="town/boat.webp" alt="">
+ <button id="shop"><img alt=""></button><button class="tag" id="stag" tabindex="-1"></button>
+ <button id="lamp"><img src="town/lamp.webp" alt=""><span class="tag"></span></button>
+ <img class="full nt m" src="town/night.webp" alt=""><img class="full nt g" src="town/glow.webp" alt=""><i id="halo"></i>
+</div></div></main>
+<div id="mini"><button id="mbox"><img src="town/mini.webp" alt=""><img class="mn" src="town/mini-night.webp" alt=""></button><span id="mtip"></span></div>
+<section id="big" role="dialog" aria-modal="true" inert><button id="bk" tabindex="-1" aria-hidden="true"></button><div id="card"><div id="bbox"><img alt=""><img class="mn" alt=""></div><p id="plate" aria-live="polite"><b></b><i></i></p><button id="bx"><svg viewBox="0 0 18 18"><path d="M3 3.500 15 14.500M14.500 3 3.500 15"/></svg></button></div></section>
+<button class="lang" id="lang"></button>
+<button class="sound" id="snd" aria-label="声音" aria-pressed="true"><svg viewBox="0 0 24 24"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/><path class="on" d="M15.5 9a4 4 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11"/><path class="off" d="m16 9.5 5 5m0-5-5 5"/></svg></button>
+<script>
+/* 想改字，改这里就行 */
+const UI={zh:{t:'小镇地图',hi:'欢迎来到小镇',tap:'点一下，走进小镇',shop:'玫瑰街七号',snd:'声音',sw:'EN',swl:'Switch to English',l1:'点亮路灯',l0:'熄灭路灯',tip:matchMedia('(pointer:coarse)').matches?'拖动逛逛，两指缩放':'拖动逛逛，滚轮缩放',mini:'打开小镇地图',note:'点哪里，就去哪里',you:'你在这里',P:{shop:['玫瑰街七号','甜品店，里面还能喝下午茶 · 营业中'],pav:['湖心亭','天鹅住在这里'],bridge:['小木桥','河水从湖里流出来'],home:['小镇人家','门还关着，以后再来看看']},shut:'收起地图'},
+ en:{t:'Our Little Town',hi:'Our Little Town',tap:'Tap to walk in',shop:'No. 7 Rose Street',snd:'Sound',sw:'中',swl:'切换到中文',l1:'Light up',l0:'Lights out',tip:matchMedia('(pointer:coarse)').matches?'Drag to look, pinch to zoom':'Drag to look, scroll to zoom',mini:'Open the town map',note:'Tap a spot to go there',you:'You are here',P:{shop:['No. 7 Rose Street','Sweets, and tea inside · Open'],pav:['Lake Pavilion','The swans live here'],bridge:['Little Bridge','Where the lake runs into the river'],home:['Town houses','Doors still closed. Come back later']},shut:'Close the map'}};
+const $=i=>document.getElementById(i),body=document.body,view=$('view'),wrap=$('wrap'),world=$('world'),shop=$('shop'),calm=matchMedia('(prefers-reduced-motion:reduce)').matches,wait=ms=>new Promise(r=>setTimeout(r,calm?0:ms));
+const store={get(k){try{return localStorage.getItem(k)}catch{return null}},set(k,v){try{localStorage.setItem(k,v)}catch{}}};
+let lang=store.get('tea-lang')||((navigator.language||'zh').toLowerCase().startsWith('zh')?'zh':'en'),busy=false,here=false;
+/* 地图比屏幕大，拖着逛。以后地图加大：换掉 bg 等图片，再改 WW、HH（地图多宽多高）就行。ZOOM 是放大多少，HOME 是一进来先看哪里 */
+const WW=1440,HH=900,ZOOM=1.42,HOME=[455,430];
+let M=1,M0=1,Mmin=1,Mmax=2,zf=1,ox=0,oy=0,C=1,cx0=0,cy0=0,tall=false,placed=false;const isMap=()=>body.classList.contains('map'),base=()=>`translate(${ox}px,${oy}px) scale(${M})`;
+const clampX=v=>Math.max(innerWidth-WW*M,Math.min(0,v)),clampY=v=>Math.max(innerHeight-HH*M,Math.min(0,v)),mbox=$('mbox');
+function put(x,y){ox=clampX(x);oy=clampY(y);world.style.transform=base();}
+function frameSize(){mbox.style.height=mbox.clientWidth*HH/WW+'px';}
+function fit(){const w=innerWidth,h=innerHeight;if(!w)return;tall=w<h;const px=(w/2-ox)/M,py=(h/2-oy)/M,cover=Math.max(w/WW,h/HH);Mmin=cover;M0=Math.max(cover,Math.max(w/1440,h/900)*(tall?1.16:ZOOM));Mmax=Math.max(M0*1.75,cover*2.4);M=Math.max(Mmin,Math.min(Mmax,M0*zf));const ui=tall?1:Math.min(Math.max(w/1440,h/900),1.3);body.style.setProperty('--m',ui);frameSize();if(placed)put(w/2-px*M,h/2-py*M);else{placed=true;center()}
+  C=tall?w/720:Math.min(h/900,w/1440);cx0=w/2-722*C;cy0=h/2-450*C;$('cw').style.transform=`translate(${cx0}px,${cy0}px) scale(${C})`}
+const center=()=>put(innerWidth/2-HOME[0]*M,innerHeight/2-HOME[1]*M);
+/* 拖动：手松开会再滑一小段；在小地图上点一下，就滑过去 */
+let glide=0;const stopG=()=>{cancelAnimationFrame(glide);glide=0},moved=()=>body.classList.add('moved');
+function flyTo(x,y,ms=620){stopG();stopZ();const a=ox,b=oy,c=clampX(x),d=clampY(y),t0=performance.now();if(calm)return put(c,d);(function f(t){const u=Math.min(1,Math.max(0,(t-t0)/ms)),e=1-(1-u)**3;put(a+(c-a)*e,b+(d-b)*e);if(u<1)glide=requestAnimationFrame(f)})(t0)}
+let dg=null,dragged=false;
+view.addEventListener('pointerdown',e=>{if(e.button||busy||!isMap()||dg||fs.size)return;stopG();stopZ();dragged=false;dg={id:e.pointerId,x:e.clientX,y:e.clientY,ox,oy,h:[]}});
+addEventListener('pointermove',e=>{if(!dg||e.pointerId!==dg.id)return;const dx=e.clientX-dg.x,dy=e.clientY-dg.y;if(!dragged){if(Math.hypot(dx,dy)<6)return;dragged=true;view.classList.add('drag');moved();try{view.setPointerCapture(dg.id)}catch{}}
+  dg.h.push([e.timeStamp,e.clientX,e.clientY]);if(dg.h.length>6)dg.h.shift();if(!dg.f)dg.f=requestAnimationFrame(()=>{if(dg){dg.f=0;put(dg.ox+dg.nx,dg.oy+dg.ny)}});dg.nx=dx;dg.ny=dy});
+const drop=e=>{if(!dg||e.pointerId!==dg.id)return;const g=dg,h=g.h;dg=null;if(g.f)cancelAnimationFrame(g.f);if(!dragged)return;view.classList.remove('drag');put(g.ox+g.nx,g.oy+g.ny);setTimeout(()=>dragged=false,0);if(calm||h.length<2||e.type==='pointercancel')return;const a=h[0],b=h[h.length-1],dt=Math.max(8,b[0]-a[0]);if(e.timeStamp-b[0]>70)return;let vx=(b[1]-a[1])/dt,vy=(b[2]-a[2])/dt,l=performance.now();const sp=Math.hypot(vx,vy),mx=3.2;if(sp>mx){vx*=mx/sp;vy*=mx/sp}(function f(t){const d=Math.min(40,Math.max(0,t-l));l=t;const k=Math.exp(-d/260);put(ox+vx*d,oy+vy*d);vx*=k;vy*=k;if(Math.hypot(vx,vy)>.015)glide=requestAnimationFrame(f)})(l)};
+addEventListener('pointerup',drop);addEventListener('pointercancel',drop);
+view.addEventListener('click',e=>{if(dragged){e.preventDefault();e.stopPropagation()}},true);view.addEventListener('dragstart',e=>e.preventDefault());
+/* 放大缩小：滚轮或触控板上下滑，鼠标指着哪里就往哪里放大；手机用两根手指捏；键盘 + 和 - 也行，0 回到原来大小。
+   Mmin 是最小（整座小镇刚好铺满），Mmax 是最大，在 fit() 里改 */
+let zt=0,zraf=0,zx=0,zy=0,crisp=0;const lim=v=>Math.max(Mmin,Math.min(Mmax,v));
+function zoomTo(m,x,y){const px=(x-ox)/M,py=(y-oy)/M;M=lim(m);zf=M/M0;put(x-px*M,y-py*M);clearTimeout(crisp);crisp=setTimeout(()=>{world.style.willChange='auto';requestAnimationFrame(()=>requestAnimationFrame(()=>world.style.willChange=''))},180)}
+function zoomBy(k,x=innerWidth/2,y=innerHeight/2){stopG();moved();zt=lim((zraf?zt:M)*k);zx=x;zy=y;if(calm)return zoomTo(zt,x,y);if(!zraf){let l=performance.now();zraf=requestAnimationFrame(function f(t){const d=Math.min(50,Math.max(1,t-l));l=t;const n=M+(zt-M)*(1-Math.exp(-d/70));if(Math.abs(zt-n)<.0015){zoomTo(zt,zx,zy);zraf=0;return}zoomTo(n,zx,zy);zraf=requestAnimationFrame(f)})}}
+const stopZ=()=>{cancelAnimationFrame(zraf);zraf=0};
+view.addEventListener('wheel',e=>{e.preventDefault();if(busy||!isMap()||dg)return;const u=e.deltaMode===1?24:e.deltaMode===2?400:1,dx=e.deltaX*u,dy=e.deltaY*u;if(!e.ctrlKey&&Math.abs(dx)>Math.abs(dy)*1.4){stopG();stopZ();moved();return put(ox-dx,oy)}const v=Math.max(-90,Math.min(90,dy));if(v)zoomBy(Math.exp(-v*(e.ctrlKey?.011:.0026)),e.clientX,e.clientY)},{passive:false});
+/* 两指捏 */
+const fs=new Map();let pin=null;
+view.addEventListener('pointerdown',e=>{if(e.pointerType!=='touch')return;fs.set(e.pointerId,[e.clientX,e.clientY]);if(fs.size===2&&!busy&&isMap()){stopG();stopZ();if(dg){if(dg.f)cancelAnimationFrame(dg.f);dg=null}view.classList.remove('drag');dragged=true;moved();const [a,b]=[...fs.values()],x=(a[0]+b[0])/2,y=(a[1]+b[1])/2;pin={d:Math.hypot(a[0]-b[0],a[1]-b[1])||1,m:M,px:(x-ox)/M,py:(y-oy)/M}}});
+addEventListener('pointermove',e=>{if(!fs.has(e.pointerId))return;fs.set(e.pointerId,[e.clientX,e.clientY]);if(!pin||fs.size<2)return;const [a,b]=[...fs.values()],x=(a[0]+b[0])/2,y=(a[1]+b[1])/2;M=lim(pin.m*Math.hypot(a[0]-b[0],a[1]-b[1])/pin.d);zf=M/M0;put(x-pin.px*M,y-pin.py*M)});
+for(const n of['pointerup','pointercancel'])addEventListener(n,e=>{if(!fs.delete(e.pointerId)||!pin)return;if(fs.size<2){pin=null;zoomTo(M,innerWidth/2,innerHeight/2);setTimeout(()=>{if(!fs.size)dragged=false},60)}});
+addEventListener('keydown',e=>{if(busy||bigOn||!isMap()||e.metaKey||e.ctrlKey||e.altKey)return;const k={'+':1.25,'=':1.25,'-':.8,'_':.8}[e.key];if(k){e.preventDefault();zoomBy(k)}else if(e.key==='0')zoomBy(M0/M)});
+/* 点小卡片，展开成大地图。以后多一个地方，就在 PLACES 里加一行：名字、红标插在哪、去的时候看哪里 */
+const PLACES=[{key:'shop',x:430,y:276,see:HOME}],SPOTS=[['shop',430,425,350,350,HOME],['pav',944,415,170,180],['bridge',1153,648,160,96],['home',990,120,330,190],['home',1340,330,190,560],['home',110,330,220,560],['home',330,810,560,160],['home',800,810,260,170],['home',1255,850,230,190]],big=$('big'),bcard=$('card'),bbox=$('bbox'),PIN='<svg viewBox="0 0 20 26"><path d="M10 25C5 18 1.5 14 1.5 9.5a8.500 8.500 0 0 1 17 0C18.500 14 15 18 10 25z" fill="#b8404d" stroke="#fdf6e6" stroke-width="1.6"/><circle cx="10" cy="9.300" r="3.300" fill="#fdf6e6"/></svg>';let bigOn=false;
+PLACES.forEach(p=>{const b=document.createElement('button');b.className='place';b.style.cssText=`left:${p.x/WW*100}%;top:${p.y/HH*100}%`;b.innerHTML='<span class="tag"></span>'+PIN;b.onclick=e=>{e.stopPropagation();fold(p.see)};bbox.append(b);p.el=b});
+let bigReady=false;// 名牌和“你在这里”
+let hov=null;function plate(k=hov){const U=UI[lang],q=k&&U.P[k],[b,i]=$('plate').children;b.textContent=q?q[0]:U.t;i.textContent=q?q[1]:U.note}
+SPOTS.forEach(([k,x,y,w,h,see])=>{const b=document.createElement('button');b.className='spot';b.dataset.k=k;b.tabIndex=k==='home'||k==='shop'?-1:0;b.style.cssText=`left:${(x-w/2)/WW*100}%;top:${(y-h/2)/HH*100}%;width:${w/WW*100}%;height:${h/HH*100}%`;b.onclick=e=>{e.stopPropagation();fold(see||[x,y])};bbox.append(b)});
+for(const b of bbox.querySelectorAll('.spot,.place')){const k=b.dataset.k||'shop',on=()=>{hov=k;plate()},off=()=>{hov=null;plate()};b.addEventListener('pointerenter',on);b.addEventListener('pointerleave',off);b.addEventListener('focus',on);b.addEventListener('blur',off)}
+bbox.insertAdjacentHTML('beforeend',`<span id="you"><svg viewBox="0 0 52 62"><path d="M26 61C18 53 5 45 5 28a21 21 0 0 1 42 0c0 17-13 25-21 33z" fill="#fdf6e6" stroke="#70483a" stroke-width="1.8"/><circle cx="26" cy="28" r="17.500" fill="#f6d3ce" stroke="#d0a254" stroke-width="1.500"/><path d="M13.500 26C12.500 19 13 14.500 14.200 13.200c2.600.6 5.300 2.700 7 4.600a18 18 0 0 1 9.600 0c1.700-1.900 4.400-4 7-4.600 1.200 1.300 1.700 5.800.7 12.800 1.200 9-5 14.800-12.500 14.800S12.300 35 13.500 26z" fill="#fffaf2" stroke="#70483a" stroke-width="1.500" stroke-linejoin="round"/><path d="M16 17.500c1.300.5 2.500 1.500 3.300 2.400l-2.900 2.300zM36 17.500c-1.300.5-2.500 1.500-3.300 2.400l2.900 2.300z" fill="#efb1ae"/><path d="M18.500 27.500c1 1.300 2.800 1.300 3.800 0M29.700 27.500c1 1.300 2.800 1.300 3.800 0" fill="none" stroke="#5b3527" stroke-width="1.600" stroke-linecap="round"/><path d="M24.800 31h2.400L26 32.400zM26 32.400c0 1.700-2.600 2.200-3.300.8M26 32.400c0 1.700 2.600 2.200 3.300.8" fill="#d98a90" stroke="#5b3527" stroke-width="1.100" stroke-linecap="round" stroke-linejoin="round"/><ellipse cx="18" cy="32" rx="2.300" ry="1.400" fill="#f3b8b4"/><ellipse cx="34" cy="32" rx="2.300" ry="1.400" fill="#f3b8b4"/><path d="M36 15.500c-3-3.300-6.300-2.700-5.800.3.300 2 3 2.300 5.800-.3zM36 15.500c1.600-4 4.900-4.700 5.700-1.800.5 2-2 3.300-5.700 1.800z" fill="#c9606c" stroke="#7d2632" stroke-width="1.100" stroke-linejoin="round"/><circle cx="36" cy="15.500" r="1.700" fill="#fdf6e6" stroke="#7d2632" stroke-width=".9"/></svg></span>`);
+function youAt(){let x=(innerWidth/2-ox)/M,y=(innerHeight/2-oy)/M;if(x>255&&x<610&&y>250&&y<620){x=545;y=640}$('you').style.left=x/WW*100+'%';$('you').style.top=y/HH*100+'%'}
+const loadBig=()=>{if(bigReady===lang)return;bigReady=lang;const[a,b]=bbox.querySelectorAll('img');a.src=`town/over-${lang}.webp`;b.src=`town/over-${lang}-night.webp`};addEventListener('load',()=>setTimeout(loadBig,2500));
+const from=()=>{const a=$('mini').getBoundingClientRect(),b=bcard.getBoundingClientRect();return`translate(${a.left+a.width/2-b.left-b.width/2}px,${a.top+a.height/2-b.top-b.height/2}px) scale(${a.width/b.width})`};
+const paperS=f=>{if(ac)rustle(.32,f,.05)};
+async function unfold(){if(busy||bigOn||!isMap())return;bigOn=true;stopG();stopZ();youAt();hov=null;plate();audio();paperS(2400);moved();loadBig();big.classList.add('open');big.inert=false;view.inert=true;const F=from();body.classList.add('bigon');if(!calm){$('bk').animate([{opacity:0},{opacity:1}],{duration:320});await bcard.animate([{transform:F},{transform:'none'}],{duration:460,easing:'cubic-bezier(.2,.85,.25,1)'}).finished}if(bigOn)$('bx').focus({preventScroll:true})}
+async function fold(see){if(!bigOn)return;bigOn=false;audio();paperS(1500);big.inert=true;view.inert=false;if(see)flyTo(innerWidth/2-see[0]*M,innerHeight/2-see[1]*M,820);if(!calm){const o={duration:360,easing:'cubic-bezier(.5,0,.3,1)',fill:'forwards'},a=bcard.animate([{transform:'none'},{transform:from()}],o),b=$('bk').animate([{opacity:1},{opacity:0}],o);await a.finished;big.classList.remove('open');body.classList.remove('bigon');a.cancel();b.cancel()}else{big.classList.remove('open');body.classList.remove('bigon')}mbox.focus({preventScroll:true})}
+mbox.onclick=unfold;$('bx').onclick=()=>fold();$('bk').onclick=()=>fold();bbox.onclick=e=>{const q=bbox.getBoundingClientRect();fold([(e.clientX-q.left)/q.width*WW,(e.clientY-q.top)/q.height*HH])};
+addEventListener('keydown',e=>{if(bigOn&&e.key==='Escape'){e.stopImmediatePropagation();fold()}},true);
+addEventListener('keydown',e=>{const v={ArrowLeft:[1,0],ArrowRight:[-1,0],ArrowUp:[0,1],ArrowDown:[0,-1]}[e.key];if(!v||busy||bigOn||!isMap())return;e.preventDefault();moved();flyTo(ox+v[0]*innerWidth*.3,oy+v[1]*innerHeight*.3,360)});
+// 用 Tab 选到小店、路灯时，地图自己移过去
+for(const b of[shop,$('lamp')])b.addEventListener('focus',()=>{if(busy||!isMap()||!b.matches(':focus-visible'))return;const q=b.getBoundingClientRect();if(q.left<20||q.top<20||q.right>innerWidth-20||q.bottom>innerHeight-20)flyTo(ox+innerWidth/2-q.left-q.width/2,oy+innerHeight/2-q.top-q.height/2)});
+addEventListener('resize',fit);
+function speak(){const U=UI[lang];document.documentElement.lang=lang==='zh'?'zh-CN':'en';document.title=U.t;$('chero').src=shop.firstChild.src=`town/hero-${lang}.webp`;$('hi').textContent=U.hi;$('tap').textContent=U.tap;$('stag').textContent=U.shop;$('mtip').textContent=U.tip;mbox.setAttribute('aria-label',U.mini);big.setAttribute('aria-label',U.t);plate();$('bx').setAttribute('aria-label',U.shut);PLACES.forEach(p=>p.el.firstChild.textContent=U[p.key]);if(bigReady)loadBig();shop.setAttribute('aria-label',U.shop);$('snd').setAttribute('aria-label',U.snd);const b=$('lang');b.textContent=U.sw;b.setAttribute('aria-label',U.swl);lampText()}
+$('lang').onclick=()=>{lang=lang==='zh'?'en':'zh';store.set('tea-lang',lang);speak();say({lang})};
+/* 路灯：和店门口的路灯、茶会的蜡烛一起亮 */
+const lamp=$('lamp'),isDusk=()=>body.classList.contains('dusk');function lampText(){const t=UI[lang][isDusk()?'l0':'l1'];lamp.querySelector('.tag').textContent=t;lamp.setAttribute('aria-label',t);lamp.setAttribute('aria-pressed',isDusk())}
+function dusk(d){body.classList.toggle('dusk',d);store.set('tea-dusk',d?'1':'0');lampText();mood()}
+lamp.onclick=()=>{const d=!isDusk();audio();dusk(d);say({dusk:d});if(ac){const t=ac.currentTime;d?(rustle(.4,2600,.05),[659,988,1319].forEach((f,i)=>tone(f,t+.18+i*.1,.8,.025))):(rustle(.3,900,.06),tone(520,t,.25,.03,300))}};
+if(store.get('tea-dusk')==='1')body.classList.add('dusk');
+/* 声音 */
+let ac,noise,master,on=store.get('tea-sound')!=='0';const snd=$('snd');snd.setAttribute('aria-pressed',on);
+function setOn(v){on=v;snd.setAttribute('aria-pressed',on);store.set('tea-sound',on?'1':'0');if(master)master.gain.value=on?1:0}snd.onclick=()=>{setOn(!on);audio();say({on})};
+// 声音提前悄悄备好，点门的时候就不会顿
+function setup(){if(!ac){ac=new (window.AudioContext||webkitAudioContext)();master=ac.createGain();master.gain.value=on?1:0;master.connect(ac.destination);noise=ac.createBuffer(1,ac.sampleRate*2,ac.sampleRate);const d=noise.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1}}
+function audio(){try{setup();if(here&&!document.hidden){ac.resume();music()}}catch{}}
+let warmed;const warm=()=>warmed=warmed||(async()=>{try{setup();return await render('town')}catch{return null}})();
+addEventListener('load',()=>setTimeout(warm,350));
+function tone(f,t,len,g,to){const o=ac.createOscillator(),v=ac.createGain();o.frequency.setValueAtTime(f,t);if(to)o.frequency.exponentialRampToValueAtTime(to,t+len);v.gain.setValueAtTime(0,t);v.gain.linearRampToValueAtTime(g,t+.006);v.gain.exponentialRampToValueAtTime(.0001,t+len);o.connect(v).connect(master);o.start(t);o.stop(t+len+.02)}
+const rustle=(len=.35,f0=3200,g=.05)=>{if(!ac)return;const t=ac.currentTime,s=ac.createBufferSource(),f=ac.createBiquadFilter(),v=ac.createGain();s.buffer=noise;f.type='bandpass';f.Q.value=.7;f.frequency.setValueAtTime(f0,t);f.frequency.linearRampToValueAtTime(f0*.55,t+len);v.gain.setValueAtTime(0,t);for(let q=0;q<len;q+=.035)v.gain.linearRampToValueAtTime(g*(.25+.75*Math.random())*(1-q/len*.6),t+q+.02);v.gain.linearRampToValueAtTime(0,t+len);s.connect(f).connect(v).connect(master);s.start(t,Math.random());s.stop(t+len+.05)};
+
+const chime=()=>{if(!ac)return;const t=ac.currentTime+.05;[587,740,880,1175].forEach((f,i)=>{tone(f,t+i*.13,1.1,.03);tone(f*2,t+i*.13,.6,.008)});rustle(.6,2400,.035)};
+/* 原创小曲。1–7 是低八度的 do 到 si，a–g 是高八度，点是延长 */
+const TUNES={town:{root:62,step:.23,chord:'1641154116411451',tune:'3.5.a. 5..3.. 6.a.5. 3..... 5.3.1. 2.3.5. 3.2.1. 5..... 3.5.a. c..a.. 6.a.b. a..... 6.5.3. 2.3.2. 1.3.5. a.....'}};
+async function render(id){ // 直接算波形，每小节歇一下，不卡动画
+  const T=TUNES[id],bars=T.tune.split(' '),n=bars[0].length,sr=ac.sampleRate,buf=ac.createBuffer(1,Math.ceil((bars.length*n*T.step+5)*sr),sr),D=buf.getChannelData(0);
+  const S=T.minor?[0,2,3,5,7,8,10]:[0,2,4,5,7,9,11],hz=d=>440*2**((T.root+S[(d%7+7)%7]+12*Math.floor(d/7)-69)/12);
+  const pluck=(f,t,g,len)=>[[1,1,.55],[2.0,.38,.34],[3.98,.2,.16],[8.2,.05,.05]].forEach(([k,a,l])=>{if(f*k>15000)return;
+    const w=2*Math.PI*f*k/sr,N=len*l*sr|0,r=Math.exp(-9.2/N),c=2*r*Math.cos(w),rr=r*r,o=t*sr|0,at=.003*sr;let y1=0,y2=-Math.sin(w)*g*a/r;
+    for(let i=0;i<N&&o+i<D.length;i++){D[o+i]+=i<at?y1*i/at:y1;const y=c*y1-rr*y2;y2=y1;y1=y}});
+  const comp=n===6?{0:0,2:4,4:9}:{0:0,2:4,4:9,6:4};let t=.05,Y=performance.now();
+  for(let b=0;b<bars.length;b++){const c=+T.chord[b]-1;for(let i=0;i<n;i++){
+      const d='1234567abcdefg'.indexOf(bars[b][i]),at=t+Math.random()*.012;
+      if(d>=0)pluck(hz(d),at,i?.8:1,2.4);
+      if(i in comp)pluck(hz(c-(c>3?14:7)+comp[i]),at,i?.26:.4,2.2);
+      if(performance.now()-Y>4){await new Promise(r=>setTimeout(r,0));Y=performance.now()}t+=T.step*(b===bars.length-1?1.35:b===bars.length-2?1.12:1)}
+    await new Promise(r=>setTimeout(r,0))}
+  let m=0;for(const v of D)m=Math.max(m,Math.abs(v));for(let i=0;i<D.length;i++)D[i]*=.2/m;
+  return buf}
+let mus=null,buf=null,low;
+function mood(){if(!low)return;const d=isDusk(),t=ac.currentTime;low.f.frequency.setTargetAtTime(d?1900:16000,t,.4);low.g.gain.setTargetAtTime(d?.66:1,t,.4)}
+function soften(){if(!low){const f=ac.createBiquadFilter(),g=ac.createGain();f.type='lowpass';f.frequency.value=16000;f.connect(g).connect(master);low={f,g};mood()}return low.f}
+async function music(){if(mus||!here)return;mus={};buf=buf||await warm();if(!buf||!here){mus=null;return}const s=ac.createBufferSource(),v=ac.createGain(),t=ac.currentTime;s.buffer=buf;s.loop=true;v.gain.setValueAtTime(0,t);v.gain.linearRampToValueAtTime(.62,t+1.8);s.connect(v).connect(soften());s.start(t+.6);mus={s,v}}
+function hush(){if(!mus||!mus.s)return;const {s,v}=mus,t=ac.currentTime;mus=null;v.gain.cancelScheduledValues(t);v.gain.setTargetAtTime(0,t,.2);s.stop(t+1.2)}
+addEventListener('pointerdown',audio);addEventListener('keydown',audio);document.addEventListener('visibilitychange',()=>{if(ac)document.hidden||!here?ac.suspend():ac.resume()});
+
+/* 封面 → 地图：直接走进去，封面迎面散开，底下就是整座小镇 */
+const swap=async(inn)=>{const o={duration:inn?900:700,easing:'cubic-bezier(.4,0,.2,1)',fill:'both'},c=$('cw').style.transform,big=`translate(${innerWidth/2-722*C*1.5}px,${innerHeight/2-470*C*1.5}px) scale(${C*1.5})`,f=a=>inn?a:a.reverse().map(k=>'offset' in k?{...k,offset:1-k.offset}:k);const an=[$('cover').animate(f([{opacity:1,offset:0},{opacity:1,offset:.3},{opacity:0,offset:1}]),o),$('cw').animate(f([{transform:c,opacity:1,offset:0},{opacity:0,offset:.42},{transform:big,opacity:0,offset:1}]),o),view.animate(f([{transform:'scale(1.07)'},{transform:'scale(1)'}]),o)];await Promise.all(an.map(a=>a.finished));return()=>an.forEach(a=>a.cancel())};
+async function open(){if(busy||isMap())return;busy=true;audio();chime();stopZ();zf=1;fit();center();body.classList.add('map','fade');const end=calm?null:await swap(true);body.classList.remove('fade');end&&end();busy=false;$('cover').inert=true;shop.focus({preventScroll:true})}
+async function close(){if(busy||!isMap())return;busy=true;audio();if(ac)rustle(.5,1800,.05);$('cover').inert=false;body.classList.add('fade','walk');const end=calm?null:await swap(false);body.classList.remove('map','fade','walk');end&&end();busy=false;fit();$('cover').focus({preventScroll:true})}
+$('cover').onclick=open;
+/* 地图 → 店门口：镜头推近，直到地图上的小店和街上的那家店重合 */
+function near(){const w=innerWidth,h=innerHeight,t=w<h,S=t?(h-60)/900:Math.min(h/900,w/1440),sx=t?w/2-513*S:(w-1440*S)/2,sy=t?60:(h-900*S)/2,Z=S/.210105;return`translate(${sx+14*S-292.8*Z}px,${sy+14*S-381.9*Z}px) scale(${Z})`}
+async function toShop(){if(busy||!isMap()||parent===window)return;stopG();stopZ();busy=true;audio();if(ac){rustle(.7,1500,.05);const t=ac.currentTime;[784,988].forEach((f,i)=>tone(f,t+i*.1,.7,.025))}say({go:'shop',wait:calm?0:1250});body.classList.add('walk');if(!calm){const o={duration:1600,easing:'cubic-bezier(.6,0,.2,1)',fill:'forwards'};world.animate([{transform:base()},{transform:near()}],o);shop.animate([{transform:'rotate(-.57deg)'},{transform:'rotate(0deg)'}],o)}}
+async function comeBack(){const an=[...world.getAnimations(),...shop.getAnimations()].filter(a=>!(a instanceof CSSAnimation)&&!(a instanceof CSSTransition));body.classList.add('map');if(calm){an.forEach(a=>a.cancel());body.classList.remove('walk');busy=false;return}busy=true;body.classList.add('walk');const o={duration:1450,delay:260,easing:'cubic-bezier(.5,0,.2,1)',fill:'backwards'},a=world.animate([{transform:near()},{transform:base()}],o);shop.animate([{transform:'rotate(0deg)'},{transform:'rotate(-.57deg)'}],o);an.forEach(a=>a.cancel());await a.finished;body.classList.remove('walk');busy=false}
+shop.onclick=$('stag').onclick=toShop;
+addEventListener('keydown',e=>{if(e.key==='Escape')close()});
+/* 和外面说话 */
+function say(o){if(parent!==window)parent.postMessage({book:1,...o},'*')}
+addEventListener('message',e=>{const d=e.data;if(!d||d.book!==1||e.source!==parent)return;if(d.lang&&d.lang!==lang){lang=d.lang;store.set('tea-lang',lang);speak()}if('on' in d&&d.on!==on)setOn(d.on);if('dusk' in d&&d.dusk!==isDusk())dusk(d.dusk);if(d.show===true){here=true;body.classList.remove('away');fit();if(d.back){audio();comeBack()}}if(d.show===false){here=false;hush();setTimeout(()=>{if(!here){body.classList.add('away');if(ac)ac.suspend()}},900)}});
+fit();speak();if(parent===window)here=true;say({ready:1,lang,on,dusk:isDusk()});
+
+</script></body></html>
